@@ -76,7 +76,9 @@ class DinoEmbedder:
         import torch
         import torch.nn.functional as F
 
-        inputs = self.processor(images=images, return_tensors="pt").to(self.device)
+        inputs = self.processor(
+            images=images, return_tensors="pt", input_data_format="channels_last"
+        ).to(self.device)
         with torch.no_grad():
             out = self.model(**inputs)
         # DINOv2: pooled CLS representation is the image-level embedding; fall
