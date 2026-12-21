@@ -32,6 +32,7 @@ class Settings(BaseSettings):
 
     # Input safety caps (co-located on an 8GB card — bound activation memory).
     max_image_edge: int = Field(default=1024)
+    min_image_edge: int = Field(default=8)
     max_batch_size: int = Field(default=4)
     max_input_items: int = Field(default=64)
     max_image_bytes: int = Field(default=10 * 1024 * 1024)

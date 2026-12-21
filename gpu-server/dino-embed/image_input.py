@@ -89,8 +89,17 @@ def _open_image(index: int, data: bytes) -> Image.Image:
         img.load()
     except Exception as e:
         raise ImageInputError(index, f"undecodable image ({e})")
-    img = img.convert("RGB")
-    return _downscale(img)
+    img = _downscale(img.convert("RGB"))
+    # A 1- or 3-pixel edge makes the HF processor guess the wrong channel axis
+    # (shape (1, 1, 3) reads as channels-first). On 2026-12-20 one such image
+    # broke the CUDA context of both vision-embed replicas. Reject it as bad input.
+    if min(img.size) < settings.min_image_edge:
+        raise ImageInputError(
+            index,
+            f"image is {img.size[0]}x{img.size[1]} after downscaling; "
+            f"each edge must be at least {settings.min_image_edge} pixels",
+        )
+    return img
 
 
 def _downscale(img: Image.Image) -> Image.Image:

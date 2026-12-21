@@ -143,7 +143,9 @@ class VisionEmbedder:
         import torch
         import torch.nn.functional as F
 
-        inputs = self.image_processor(images, return_tensors="pt").to(self.device)
+        inputs = self.image_processor(
+            images, return_tensors="pt", input_data_format="channels_last"
+        ).to(self.device)
         with torch.no_grad():
             out = self.vision_model(**inputs)
         # nomic-embed-vision-v1.5: take the CLS token, then L2-normalize.

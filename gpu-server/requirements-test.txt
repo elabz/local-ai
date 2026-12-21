@@ -24,6 +24,8 @@ prometheus-client==0.19.0
 orjson==3.11.7
 pyyaml==6.0.3
 numpy==2.3.5
+# Image-input tests for vision-embed and dino-embed; matches the deployed images.
+pillow==12.2.0
 pytest==8.4.2
 # Contract tests validate the control plane's requests and responses against
 # docs/contracts/custom-voice-control-plane-v1.yaml.
