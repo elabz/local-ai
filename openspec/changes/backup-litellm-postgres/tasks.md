@@ -1,7 +1,7 @@
 ## 1. Facts (read-only)
 
 - [ ] 1.1 Record the database size and key count on Prod (`docker exec ... psql -c`) in design.md
-- [ ] 1.2 Check free space on PEA `/home` and whether the load-test NAS is reachable from Prod; pick the second host
+- [ ] 1.2 Check free space on PEA `/home` _(second host decided by the owner on 2026-12-25: PEA; the space check is still open)_
 - [ ] 1.3 Check whether `pea-node-exporter` runs with a textfile directory; note the compose change needed if not
 
 ## 2. Scripts
