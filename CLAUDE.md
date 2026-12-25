@@ -73,7 +73,14 @@ curl -X POST http://localhost:4000/key/generate \
   -H "Authorization: Bearer $MASTER_KEY" \
   -d '{"models":["heartcode-chat-sfw","heartcode-chat-nsfw","heartcode-embed","heartcode-image"],"key_alias":"test","max_parallel_requests":6}'
 python3 scripts/cap-key-concurrency.py --apply   # audit/apply caps on all issued keys
+
+# Key database backup (docs/litellm-backup-runbook.md; not installed on Prod yet)
+set -a; . /etc/litellm-backup.env; set +a
+scripts/backup-postgres.sh                       # dump, check, copy off-host, prune
+scripts/restore-postgres.sh DUMP                 # test restore in a throwaway container
+scripts/restore-postgres.sh --into-production DUMP   # stops the proxy, replaces the live data
 ```
+Before any change to the Postgres image, a scratch restore of the latest dump must pass on the new image (`LITELLM_RESTORE_IMAGE=postgres:<tag>`).
 
 ### Load Testing
 ```bash

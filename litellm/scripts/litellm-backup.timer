@@ -1,0 +1,11 @@
+# Daily at 03:30 local time. Install steps: docs/litellm-backup-runbook.md.
+[Unit]
+Description=Daily LiteLLM key database backup
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+# Run at boot if Prod was off at 03:30.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
