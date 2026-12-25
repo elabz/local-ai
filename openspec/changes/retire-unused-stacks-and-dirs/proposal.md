@@ -8,7 +8,7 @@ The repo carries things that look deployed but are not, which costs every reader
 
 - **Decide Langfuse: wire it in or remove it.** Check Prod for running Langfuse containers. If it runs and anyone uses it, add the `langfuse` callback to `litellm/config.base.yaml`, document the keys, and let `pin-floating-container-images` pin it. If not, delete `langfuse/`, its README rows and the three `LANGFUSE_*` environment lines in `litellm/docker-compose.yml` and `config.base.yaml`.
 - **Remove dead ignore rules** and add ignore rules for local-only directories that must not be committed, or delete those directories, so a fresh clone and this checkout show the same tree.
-- **CI check for orphans.** `compose-validate` fails when a top-level directory is neither tracked, ignored, nor listed in the README's repository table, and when a `.gitignore` rule matches no path that ever existed in history. Cheap, and it stops this class of drift from returning.
+- **CI check for orphans.** `compose-validate` fails when a top-level directory is neither tracked, ignored, nor listed in the README's repository table (tooling and documentation directories are exempt by name), and when a `.gitignore` rule is for a directory that was tracked once and no longer is. Cheap, and it stops this class of drift from returning.
 - Update `README.md`'s component table and architecture diagram and `CLAUDE.md`'s repository structure to the result.
 
 ## Capabilities
