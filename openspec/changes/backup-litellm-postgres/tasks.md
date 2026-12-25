@@ -14,7 +14,7 @@
 ## 3. Monitoring
 
 - [ ] 3.1 If needed, add `--collector.textfile.directory` to `pea-node-exporter` in `gpu-server/docker-compose.yml` (memory budget unchanged)
-- [ ] 3.2 Add `LiteLLMBackupStale` to `gpu-server/configs/alert_rules.yml` (age > 48h, bytes == 0, or absent) with a promtool test file
+- [x] 3.2 Add `LiteLLMBackupStale` to `gpu-server/configs/alert_rules.yml` (age > 48h, bytes == 0, or absent) with a promtool test file
 
 ## 4. Rollout (user at the keyboard for secret and cron steps)
 

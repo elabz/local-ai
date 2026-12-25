@@ -5,8 +5,8 @@ grants, its `max_parallel_requests` cap and the spend logs. If it is lost, every
 consumer needs a new key.
 
 > **Not installed yet.** Items marked **[open]** depend on tasks in
-> `openspec/changes/backup-litellm-postgres/tasks.md` (1.x, 3.x and 4.x). Until
-> those are done, no backup is taken. The alert rule (3.2) comes last: it also
+> `openspec/changes/backup-litellm-postgres/tasks.md` (1.x, 3.1 and 4.x). Until
+> those are done, no backup is taken. Do not load the alert rule before then: it also
 > fires when no backup has ever run.
 
 Dumps hold hashed keys and spend logs. Keep them in the 0700 directories the
@@ -22,7 +22,7 @@ script makes, and never commit them or attach them to a ticket.
 | Copies on Prod | `LITELLM_BACKUP_DIR`, newest 14 — path **[open]** |
 | Copies on the second host | `LITELLM_BACKUP_REMOTE_DIR`, newest 30 — host and path **[open: 1.2]** |
 | Freshness metric | `litellm_backup.prom` in `LITELLM_BACKUP_REMOTE_METRICS_DIR` on PEA — **[open: 1.3, 3.1]** |
-| Alert | `LiteLLMBackupStale` to Slack `#hardware-alerts` — **[open: 3.2]** |
+| Alert | `LiteLLMBackupStale` to Slack `#hardware-alerts` |
 
 Files are named `litellm-<UTC time>.dump` (`pg_dump` custom format). The script
 reads each new dump back and counts its keys before it keeps it. A dump that is
@@ -133,7 +133,7 @@ Once the restored database is known to be good, drop the old one:
 empty database, copy the newest dump back from the second host, then follow the
 steps above.
 
-## When `LiteLLMBackupStale` fires **[open: 3.2]**
+## When `LiteLLMBackupStale` fires
 
 It means one of: no full success for 48 hours, a size of 0, or no metric at all.
 
