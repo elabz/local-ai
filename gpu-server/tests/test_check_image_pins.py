@@ -35,6 +35,7 @@ def test_pinned_and_locally_built_images_pass(image):
     "postgres",
     "postgres:16-alpine@sha256:abc123",  # not a whole digest
     "ghcr.io/org/local-ai-llama:latest",  # the allowlist is for the start of the name
+    "local-ai-evil/thing:latest",  # a registry namespace, not a local image
 ])
 def test_unpinned_image_fails_and_names_stack_and_image(image):
     problems = pins.check(rendered("litellm", db=image, web=f"caddy@{DIGEST}"))

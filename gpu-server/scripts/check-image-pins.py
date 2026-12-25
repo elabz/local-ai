@@ -3,7 +3,8 @@
 
 Change pin-floating-container-images (design D2). A tag can move to another
 build on the next pull; `@sha256:` cannot. Images built on the host have no
-registry digest, so names that start with `local-ai-` are exempt.
+registry digest, so names like `local-ai-llama:latest` are exempt. A name with
+a slash is in a registry namespace and is not.
 
 The input is what compose renders, not the YAML file, so `${VAR:-default}`
 image names are already resolved. Compose leaves out services behind
@@ -20,7 +21,7 @@ import json
 import re
 import sys
 
-LOCAL_IMAGE = re.compile(r"^local-ai-")
+LOCAL_IMAGE = re.compile(r"^local-ai-[^/]+$")
 PINNED = re.compile(r"@sha256:[0-9a-f]{64}$")
 
 

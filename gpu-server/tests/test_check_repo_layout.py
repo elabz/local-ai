@@ -30,14 +30,16 @@ README = """# Project
 
 Text about `other/`.
 """
-GITIGNORE = """# Weights
+GITIGNORE = """# Ordinary rules: they match nothing that was ever tracked.
+.env
 *.gguf
-build/
-
-# local-only: written on the host
-# by the watchdog.
-state/
 /private/
+app/state/*.json
+never-tracked/*.log
+
+# local-only: old checkouts on the host
+# still hold these files.
+retired/models/*.bin
 """
 
 
@@ -54,19 +56,18 @@ def write(root, name, text=""):
 
 @pytest.fixture(scope="module")
 def template(tmp_path_factory):
-    """A consistent repository. Two ignored paths were tracked once and then removed."""
+    """A consistent repository. retired/ and app/old/ were tracked once and then removed."""
     root = tmp_path_factory.mktemp("layout") / "repo"
     root.mkdir()
     git(root, "init", "-q")
     write(root, "README.md", README)
+    write(root, ".gitignore", GITIGNORE)
     write(root, "app/main.py")
-    write(root, "app/old.gguf")
-    write(root, "app/build/out.txt")
+    write(root, "app/old/models/a.yaml")
+    write(root, "retired/models/b.yaml")
     git(root, "add", ".")
     git(root, "commit", "-qm", "one")
-    git(root, "rm", "-q", "app/old.gguf", "app/build/out.txt")
-    write(root, ".gitignore", GITIGNORE)
-    git(root, "add", ".")
+    git(root, "rm", "-qr", "app/old", "retired")
     git(root, "commit", "-qm", "two")
     return root
 
@@ -100,37 +101,64 @@ def test_readme_without_a_component_table_fails(repo):
     assert any("README.md" in problem for problem in layout.check(repo))
 
 
-@pytest.mark.parametrize("rule", ["dead-dir/*.bin", "!dead-dir/keep", "/main.py"])
-def test_dead_rule_fails(repo, rule):
+@pytest.mark.parametrize("name", [".claude", ".codex", ".github", "docs", "openspec", "scripts"])
+def test_exempt_directory_needs_no_readme_row(repo, name):
+    write(repo, f"{name}/file.txt")
+    git(repo, "add", name)
+    assert layout.check(repo) == []
+
+
+@pytest.mark.parametrize("rule", [
+    "retired/models/*.bin",
+    "/retired/models/",
+    "!retired/keep",
+    "app/old/new/*.bin",  # new/ was never tracked, but its parent old/ was
+    "retired/**",
+])
+def test_rule_for_a_removed_directory_fails(repo, rule):
     write(repo, ".gitignore", f"{GITIGNORE}\n{rule}\n")
     problems = layout.check(repo)
     assert len(problems) == 1 and rule in problems[0]
 
 
-def test_each_rule_is_judged_alone(repo):
-    """git reports only the last rule that matches a path; the earlier one is not dead."""
-    write(repo, ".gitignore", "*.gguf\napp/*.gguf\n!app/old.gguf\n")
+@pytest.mark.parametrize("rule", [
+    "retired/",  # keeps the directory itself out; nothing in the rule is stale
+    "**/retired/*.bin",  # no fixed directory
+    "ret*/models/*.bin",
+])
+def test_rule_without_a_removed_fixed_directory_passes(repo, rule):
+    write(repo, ".gitignore", f"{rule}\n")
+    assert layout.check(repo) == []
+
+
+def test_history_of_an_unmerged_branch_does_not_count(repo):
+    git(repo, "checkout", "-qb", "unmerged")
+    write(repo, "feature/models/a.yaml")
+    git(repo, "add", "feature")
+    git(repo, "commit", "-qm", "feature")
+    git(repo, "checkout", "-q", "-")
+    write(repo, ".gitignore", "feature/models/*.bin\n")
     assert layout.check(repo) == []
 
 
 def test_rule_in_a_subdirectory_is_relative_to_it(repo):
-    write(repo, "app/.gitignore", "/old.gguf\n/app/old.gguf\n")
+    write(repo, "app/.gitignore", "old/*.bin\nretired/*.bin\n")
     git(repo, "add", "app/.gitignore")
     problems = layout.check(repo)
     assert len(problems) == 1
-    assert "app/.gitignore:2" in problems[0] and "/app/old.gguf" in problems[0]
+    assert "app/.gitignore:1" in problems[0] and "old/*.bin" in problems[0]
 
 
 @pytest.mark.parametrize("text", [
-    "# local-only: reason\n\ndead/\n",  # a blank line ends the annotation
-    "# local-only: reason\n*.gguf\n# Other\ndead/\n",  # so does the next comment
-    "# local-only:\ndead/\n",  # no reason given
-    "# Host noise\ndead/\n",
+    "# local-only: reason\n\nretired/*.bin\n",  # a blank line ends the annotation
+    "# local-only: reason\n*.gguf\n# Other\nretired/*.bin\n",  # so does the next comment
+    "# local-only:\nretired/*.bin\n",  # no reason given
+    "# Host noise\nretired/*.bin\n",
 ])
 def test_rule_outside_an_annotation_fails(repo, text):
     write(repo, ".gitignore", text)
     problems = layout.check(repo)
-    assert len(problems) == 1 and "dead/" in problems[0]
+    assert len(problems) == 1 and "retired/*.bin" in problems[0]
 
 
 def test_local_mode_reports_untracked_directories(repo):
@@ -144,7 +172,7 @@ def test_local_mode_reports_untracked_directories(repo):
 
 
 def test_shallow_clone_is_refused(repo, tmp_path):
-    """Without the history every rule could look dead."""
+    """Without the history no directory looks removed, so the check would pass wrongly."""
     git(tmp_path, "clone", "-q", "--depth", "1", repo.as_uri(), "shallow")
     with pytest.raises(SystemExit) as error:
         layout.main(["--root", str(tmp_path / "shallow")])

@@ -11,7 +11,7 @@
 
 ## 3. CI check
 
-- [x] 3.1 Add `gpu-server/scripts/check-image-pins.py` reading `docker compose config --format json` per stack; allowlist `^local-ai-`
+- [x] 3.1 Add `gpu-server/scripts/check-image-pins.py` reading `docker compose config --format json` per stack; allowlist `^local-ai-[^/]+$`
 - [x] 3.2 Unit test: pass, tag-only failure naming stack and image, allowlisted local image
 - [ ] 3.3 Run it in the `compose-validate` job for every stack
 

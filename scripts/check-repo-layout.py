@@ -3,18 +3,20 @@
 
 Change retire-unused-stacks-and-dirs (design D2). Rules:
   - every tracked top-level directory is in the README component table (the
-    table whose first column is "Directory");
+    table whose first column is "Directory") or in EXEMPT below;
   - every directory in that table has tracked files;
-  - every rule in a tracked .gitignore matches a path that git history has
-    held, or is annotated;
+  - no rule in a tracked .gitignore is for a directory that was tracked in
+    the history of HEAD and is not tracked now, unless it is annotated. Only
+    the directories spelled out before the last part of the rule count, so
+    `.env`, `*.pyc` and `build/` are never reported;
   - with --local: every top-level directory on disk is tracked or ignored.
     This is for a working checkout; a fresh clone has no untracked directory.
 
-An annotation is a comment above the rule that says why nothing tracked
-matches it. It covers the rules below it, up to a blank line or a new comment:
+An annotation is a comment above the rule that says why it is kept.
+It covers the rules below it, up to a blank line or a new comment:
 
-  # local-only: model files downloaded on the host
-  gpu-server/models/*.gguf
+  # local-only: the old checkout on the host still holds these files
+  old-server/models/*.gguf
 
 The history check needs the full history (actions/checkout: `fetch-depth: 0`).
 
@@ -27,9 +29,10 @@ import argparse
 import re
 import subprocess
 import sys
-import tempfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
+# Named in the ci-validation spec: tooling and documentation, not components.
+EXEMPT = {".claude", ".codex", ".github", "docs", "openspec", "scripts"}
 ANNOTATION = re.compile(r"^#\s*local-only:\s*\S")
 
 
@@ -79,30 +82,35 @@ def rules_without_annotation(text: str) -> list[tuple[int, str]]:
     return rules
 
 
+def fixed_directory(rule: str) -> list[str]:
+    """Directories a rule spells out before what it ignores: a/b/*.bin -> [a, b]."""
+    parts = rule.removeprefix("!").strip("/ ").split("/")[:-1]
+    fixed = []
+    for part in parts:
+        if re.search(r"[*?\[\\]", part):
+            break
+        fixed.append(part)
+    return fixed
+
+
+def parents(paths: list[str]) -> set[str]:
+    return {str(parent) for path in paths for parent in PurePosixPath(path).parents}
+
+
 def dead_rules(root: Path, tracked: list[str]) -> list[str]:
-    log = git(root, "log", "--all", "-m", "--no-renames", "--name-only", "--format=", "-z")
-    history = set(split_paths(log)) | set(tracked)
+    # HEAD only: with --all the result would depend on which branches a clone has.
+    log = git(root, "log", "HEAD", "-m", "--no-renames", "--name-only", "--format=", "-z")
+    removed = parents(split_paths(log)) - parents(tracked)
     problems = []
-    # Each rule is tried alone, in an empty repository: for a path that several
-    # rules match, git reports only the last one.
-    with tempfile.TemporaryDirectory() as temp:
-        empty = Path(temp) / "repo"
-        empty.mkdir()
-        git(empty, "init", "-q", "--template=")
-        rule_file = Path(temp) / "rule"
-        for ignore_file in (path for path in tracked if Path(path).name == ".gitignore"):
-            if not (root / ignore_file).is_file():  # deleted but not yet staged
-                continue
-            base = ignore_file.removesuffix(".gitignore")
-            candidates = "\0".join(path.removeprefix(base) for path in history if path.startswith(base))
-            for number, rule in rules_without_annotation((root / ignore_file).read_text(encoding="utf-8")):
-                rule_file.write_text(rule.removeprefix("!") + "\n", encoding="utf-8")
-                # Exit code 1 means that nothing matched.
-                matches = git(empty, "-c", f"core.excludesFile={rule_file}", "check-ignore", "--no-index",
-                              "--stdin", "-z", stdin=candidates, ok=(0, 1))
-                if not matches:
-                    problems.append(f"{ignore_file}:{number}: rule {rule} matches nothing in history and has "
-                                    "no `# local-only: <reason>` comment above it")
+    for ignore_file in (path for path in tracked if PurePosixPath(path).name == ".gitignore"):
+        if not (root / ignore_file).is_file():  # deleted but not yet staged
+            continue
+        for number, rule in rules_without_annotation((root / ignore_file).read_text(encoding="utf-8")):
+            directory = PurePosixPath(ignore_file).parent.joinpath(*fixed_directory(rule))
+            gone = [str(path) for path in (directory, *directory.parents) if str(path) in removed]
+            if gone:
+                problems.append(f"{ignore_file}:{number}: rule {rule} is for {gone[-1]}/, which is no longer "
+                                "tracked, and has no `# local-only: <reason>` comment above it")
     return problems
 
 
@@ -126,7 +134,7 @@ def check(root: Path, local: bool = False) -> list[str]:
         problems.append('README.md has no component table (a table whose first column is "Directory")')
     else:
         problems += [f"{name}/ is tracked but is not in the README component table"
-                     for name in directories if name not in documented]
+                     for name in directories if name not in documented and name not in EXEMPT]
         problems += [f"{name}/ is in the README component table but has no tracked files"
                      for name in documented if not any(path.startswith(f"{name}/") for path in tracked)]
 
