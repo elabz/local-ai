@@ -28,6 +28,16 @@ Database size is small (keys plus spend logs; streamed requests write no spend r
 
 **D5. Restore is a script that targets a throwaway container.** `restore-postgres.sh <dump>` starts `postgres:16-alpine` (same pinned digest) on a random port, restores, prints key count and one key's grants and caps, and exits. Restoring into production is the same script with an explicit `--into-production` flag that first stops LiteLLM. The scratch path is what the rollout and every future Postgres bump runs.
 
+**D6. Changes made while writing the scripts.**
+- No password is read. `pg_dump` and `pg_restore` run inside the container over the local socket, which the official image trusts.
+- A dump must be read back and hold at least one key before it is kept or anything is pruned. Otherwise nightly dumps of a recreated, empty database would push out the good ones.
+- A key count below half of the last good dump's is a failure too. The new dump is kept aside as `*.suspect.dump`, outside retention, and the comparison count stays until someone accepts the drop.
+- Host facts (container names, paths, second host) are required settings with no default.
+- The scratch container has no network instead of a random port; everything goes through `docker exec`.
+- `--into-production` restores into a new database and swaps names in one transaction, so a failed restore leaves the live data as it was. The replaced database is kept until someone drops it.
+- The tests run the scripts with fake commands on `PATH` instead of a `--dry-run` mode, so they check effects, not printed text.
+- The dumps and the metric go to one remote host. If task 1.2 picks the NAS, the metric needs its own host setting.
+
 ## Risks / Trade-offs
 
 - [Dump contains hashed keys and the master key's hash] → directory mode 0700, owned by the deploy user, on both hosts; dumps never enter the repo (gitignore `backups/`).

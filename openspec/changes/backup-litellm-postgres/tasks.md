@@ -6,10 +6,10 @@
 
 ## 2. Scripts
 
-- [ ] 2.1 `litellm/scripts/backup-postgres.sh`: `docker exec` `pg_dump -Fc`, dated filename, 0700 dir, count-based retention, rsync to the second host, write the `.prom` freshness file, non-zero on any failure
-- [ ] 2.2 `litellm/scripts/restore-postgres.sh`: scratch mode into a throwaway pinned Postgres container printing key count and sample key; `--into-production` mode that stops and restarts LiteLLM
-- [ ] 2.3 Unit test (shell-free, e.g. `--dry-run` printing the commands) for both scripts; add `backups/` to `.gitignore`
-- [ ] 2.4 systemd `litellm-backup.service` + `.timer` files under `litellm/scripts/`, daily 03:30, `OnFailure` logging
+- [x] 2.1 `litellm/scripts/backup-postgres.sh`: `docker exec` `pg_dump -Fc`, dated filename, 0700 dir, count-based retention, rsync to the second host, write the `.prom` freshness file, non-zero on any failure
+- [x] 2.2 `litellm/scripts/restore-postgres.sh`: scratch mode into a throwaway pinned Postgres container printing key count and sample key; `--into-production` mode that stops and restarts LiteLLM
+- [x] 2.3 Unit test (shell-free, e.g. `--dry-run` printing the commands) for both scripts; add `backups/` to `.gitignore`
+- [x] 2.4 systemd `litellm-backup.service` + `.timer` files under `litellm/scripts/`, daily 03:30, `OnFailure` logging
 
 ## 3. Monitoring
 
@@ -25,5 +25,5 @@
 
 ## 5. Docs
 
-- [ ] 5.1 `docs/litellm-backup-runbook.md`: schedule, locations, restore both modes, what to do when the alert fires
-- [ ] 5.2 `CLAUDE.md`: backup and restore commands under LiteLLM Proxy; note the restore test as a precondition for Postgres bumps
+- [x] 5.1 `docs/litellm-backup-runbook.md`: schedule, locations, restore both modes, what to do when the alert fires
+- [x] 5.2 `CLAUDE.md`: backup and restore commands under LiteLLM Proxy; note the restore test as a precondition for Postgres bumps

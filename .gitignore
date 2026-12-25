@@ -18,6 +18,9 @@ load-tests/*.log
 # Private custom-voice recording intake (audio, transcripts, and manifests)
 private/custom-voice-intake/
 
+# LiteLLM database dumps (hashed keys; litellm/scripts/backup-postgres.sh)
+backups/
+
 # Docker volumes
 postgres_data/
 

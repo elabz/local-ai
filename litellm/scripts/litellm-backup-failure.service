@@ -1,0 +1,8 @@
+# Started by OnFailure= in litellm-backup.service: one error line in the journal.
+# Slack is to be told by the LiteLLMBackupStale alert (task 3.2), not from here.
+[Unit]
+Description=Log a failed LiteLLM key database backup
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/logger --priority user.err --tag litellm-backup "backup FAILED; see journalctl -u litellm-backup.service and docs/litellm-backup-runbook.md"

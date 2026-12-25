@@ -1,0 +1,22 @@
+# Nightly LiteLLM database backup on Prod, started by litellm-backup.timer.
+# Install steps: docs/litellm-backup-runbook.md.
+[Unit]
+Description=Back up the LiteLLM key database
+Documentation=https://github.com/elabz/local-ai
+After=docker.service network-online.target
+Wants=network-online.target
+OnFailure=litellm-backup-failure.service
+
+[Service]
+Type=oneshot
+# Not a real user: the unit fails (status=217/USER) until a drop-in sets the
+# deploy user, instead of quietly writing dumps as root.
+User=set-the-deploy-user
+SupplementaryGroups=docker
+EnvironmentFile=/etc/litellm-backup.env
+ExecStart=/bin/bash ${LITELLM_BACKUP_SCRIPT}
+UMask=0077
+NoNewPrivileges=true
+# A oneshot unit has no time limit by default; a hung copy must count as a failure.
+TimeoutStartSec=1h
+SyslogIdentifier=litellm-backup
