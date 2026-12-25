@@ -102,7 +102,11 @@ class Host:
         for name in unset:
             del full[name]
         result = subprocess.run(
-            ["bash", str(script), *map(str, args)], env=full, capture_output=True, text=True
+            ["bash", str(script), *map(str, args)],
+            env=full,
+            capture_output=True,
+            text=True,
+            check=False,
         )
         assert result.returncode != 127, result.stderr  # a command was not found
         assert SECRET not in result.stdout + result.stderr
