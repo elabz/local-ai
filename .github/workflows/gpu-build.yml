@@ -5,6 +5,7 @@
 #   - litellm-validate  : structural checks on the LiteLLM config(s)
 #   - python-lint       : ruff (real errors) + py_compile for the FastAPI services
 #   - unit-tests        : pytest gpu-server/tests (pinned deps; integration excluded)
+#   - alert-rules       : promtool on the Prometheus alert rules and their tests
 #   - gpu-build         : build-only check of the llama.cpp image (path-filtered)
 #
 # Deploys to the private-LAN hosts (PEA/Prod) live in deploy.yml, which runs on a
@@ -137,6 +138,28 @@ jobs:
       # cannot reach. Collection errors fail the job like any test failure.
       - name: pytest
         run: python -m pytest gpu-server/tests --ignore=gpu-server/tests/integration -q -rs
+
+  alert-rules:
+    name: Test Prometheus alert rules
+    runs-on: ubuntu-latest
+    env:
+      # Bump both together; the hash is in that release's sha256sums.txt.
+      PROMETHEUS_VERSION: "3.5.0"
+      PROMETHEUS_SHA256: "e811827af26d822afb09a4f28314f61b618b12cff5369835a67f674d8b46f39a"
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install promtool
+        run: |
+          set -euo pipefail
+          release="prometheus-$PROMETHEUS_VERSION.linux-amd64"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/prometheus.tar.gz" \
+            "https://github.com/prometheus/prometheus/releases/download/v$PROMETHEUS_VERSION/$release.tar.gz"
+          echo "$PROMETHEUS_SHA256  $RUNNER_TEMP/prometheus.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/prometheus.tar.gz" -C "$RUNNER_TEMP" --strip-components=1 "$release/promtool"
+      - name: promtool check rules
+        run: '"$RUNNER_TEMP/promtool" check rules gpu-server/configs/alert_rules.yml'
+      - name: promtool test rules
+        run: '"$RUNNER_TEMP/promtool" test rules gpu-server/tests/alert_rules_*_test.yml'
 
   gpu-build:
     name: Build GPU Server Image (build-only)
