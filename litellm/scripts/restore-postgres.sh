@@ -104,6 +104,8 @@ restore_scratch() {
 }
 
 production_cleanup() {
+  # A second Ctrl-C must not end the cleanup before the proxy is started again.
+  trap '' INT TERM HUP
   if [ "$swapped" = no ] && [ "$created" = yes ]; then
     docker exec "$db" dropdb --username=litellm --no-password --if-exists "$new" >/dev/null \
       || echo "restore-postgres: could not drop the unfinished database $new" >&2

@@ -4,6 +4,8 @@
 #
 # Any failure exits non-zero. A dump is only given its final name, and old dumps
 # are only pruned, after the new one has been read back and found to hold keys.
+# A dump with less than half the keys of the last good one is kept aside as
+# *.suspect.dump and also counts as a failure.
 # The metric is written last, so it is only ever as new as the last full success.
 #
 # No password is used: pg_dump runs inside the Postgres container over its local
@@ -60,7 +62,10 @@ flock -n 9 || die "another backup is running"
 name="litellm-$(date -u +%Y%m%dT%H%M%SZ).dump"
 partial="$dir/.dump.partial"
 metrics="$dir/.metrics.partial"
-trap 'rm -f "$partial" "$metrics"' EXIT
+# Key count of the last good dump. A suspect dump never changes it, so the next
+# run is compared with the same count. Deleting the file accepts a lower count.
+baseline="$dir/.last-good-keys"
+trap 'rm -f "$partial" "$metrics" "$baseline.partial"' EXIT
 
 # --- Dump, and check it before it counts as a backup ---
 docker exec "$container" pg_dump --username=litellm --dbname=litellm \
@@ -78,8 +83,21 @@ keys=$(docker exec -i "$container" pg_restore --file=- <"$partial" 2>/dev/null |
   END { print count + 0 }') || die "the new dump cannot be read back; existing dumps are unchanged"
 [ "$keys" -gt 0 ] || die "the new dump holds no virtual keys; existing dumps are unchanged"
 
+if [ -e "$baseline" ]; then
+  last_keys=$(cat "$baseline")
+  [[ "$last_keys" =~ ^[1-9][0-9]*$ ]] || die "$baseline does not hold a key count; existing dumps are unchanged"
+  if [ $((keys * 2)) -lt "$last_keys" ]; then
+    # Not matched by the pruning below, so it can never push out a good dump.
+    suspect="${name%.dump}.suspect.dump"
+    mv "$partial" "$dir/$suspect"
+    die "virtual keys fell from $last_keys to $keys; the new dump is kept as $suspect, nothing was pruned or copied. If the drop is intended, delete $baseline and run again"
+  fi
+fi
+
 [ ! -e "$dir/$name" ] || die "$name already exists"
 mv "$partial" "$dir/$name"
+echo "$keys" >"$baseline.partial"
+mv "$baseline.partial" "$baseline"
 bytes=$(wc -c <"$dir/$name")
 bytes=${bytes//[[:space:]]/}
 

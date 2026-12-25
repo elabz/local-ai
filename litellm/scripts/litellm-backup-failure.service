@@ -1,5 +1,5 @@
 # Started by OnFailure= in litellm-backup.service: one error line in the journal.
-# Slack is told by the LiteLLMBackupStale alert, not from here.
+# Slack is to be told by the LiteLLMBackupStale alert (task 3.2), not from here.
 [Unit]
 Description=Log a failed LiteLLM key database backup
 

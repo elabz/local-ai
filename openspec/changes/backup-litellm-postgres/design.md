@@ -31,6 +31,7 @@ Database size is small (keys plus spend logs; streamed requests write no spend r
 **D6. Changes made while writing the scripts.**
 - No password is read. `pg_dump` and `pg_restore` run inside the container over the local socket, which the official image trusts.
 - A dump must be read back and hold at least one key before it is kept or anything is pruned. Otherwise nightly dumps of a recreated, empty database would push out the good ones.
+- A key count below half of the last good dump's is a failure too. The new dump is kept aside as `*.suspect.dump`, outside retention, and the comparison count stays until someone accepts the drop.
 - Host facts (container names, paths, second host) are required settings with no default.
 - The scratch container has no network instead of a random port; everything goes through `docker exec`.
 - `--into-production` restores into a new database and swaps names in one transaction, so a failed restore leaves the live data as it was. The replaced database is kept until someone drops it.

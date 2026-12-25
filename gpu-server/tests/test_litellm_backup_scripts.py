@@ -23,17 +23,31 @@ DB = "prod-db-container"
 PROXY = "prod-proxy-container"
 SECRET = "sk-must-never-be-printed"
 ROW = f"{SECRET}\talias\n"
-GOOD_SQL = f'COPY public."LiteLLM_VerificationToken" (token, key_alias) FROM stdin;\n{ROW}\\.\n'
+
+
+def sql_with_keys(count):
+    return (
+        'COPY public."LiteLLM_VerificationToken" (token, key_alias) FROM stdin;\n'
+        + ROW * count
+        + "\\.\n"
+    )
+
+
+GOOD_SQL = sql_with_keys(1)
 
 # One program under several names. FAKE_FAIL is a JSON list of substrings: a
 # call whose command line contains one fails (and leaks SECRET on stderr when
 # it is pg_restore, as a real COPY error quotes the row).
 FAKE = f"""#!{sys.executable}
-import json, os, shutil, subprocess, sys
+import json, os, shutil, signal, subprocess, sys
 name, args = os.path.basename(sys.argv[0]), sys.argv[1:]
 line = " ".join([name, *args])
 with open(os.environ["FAKE_LOG"], "a") as log:
     log.write(line + "\\n")
+# FAKE_SIGNAL "NAME:text": signal the calling script during calls containing text.
+signal_name, _, during = os.environ.get("FAKE_SIGNAL", "").partition(":")
+if signal_name and any(d in line for d in during.split(",")):
+    os.kill(os.getppid(), getattr(signal, signal_name))
 failed = any(f in line for f in json.loads(os.environ["FAKE_FAIL"]))
 if name == "docker" and args[0] == "exec":
     if "pg_dump" in args:
@@ -172,7 +186,7 @@ def test_backup_keeps_bounded_copies_on_both_hosts_and_writes_freshness(host):
         {"fail": ["pg_dump"]},
         {"FAKE_DUMP": ""},
         {"fail": ["pg_restore"]},
-        {"FAKE_SQL": GOOD_SQL.replace(ROW, "")},
+        {"FAKE_SQL": sql_with_keys(0)},
     ],
     ids=["pg_dump-fails", "empty-file", "unreadable", "no-keys"],
 )
@@ -187,6 +201,43 @@ def test_bad_dump_replaces_and_prunes_nothing(host, broken):
     assert dumps(host.local) == old and dumps(host.remote) == old
     assert host.prom.read_text() == "previous\n"
     assert not [c for c in host.calls() if c.startswith(("rsync", "ssh"))]
+
+
+def test_sharp_key_drop_keeps_every_dump_and_fails_until_accepted(host):
+    old = host.seed(3)
+    first = host.run(BACKUP, FAKE_SQL=sql_with_keys(50))
+    assert first.returncode == 0, first.stderr
+    good, good_remote = dumps(host.local), dumps(host.remote)
+    assert good[:3] == old
+    host.prom.write_text("previous\n")
+    host.log.write_text("")
+
+    # Twice: a suspect dump must not set the count the next run compares with.
+    for _ in range(2):
+        for leftover in host.local.glob("*.suspect.dump"):
+            leftover.unlink()  # both runs can fall in the same second
+        result = host.run(
+            BACKUP,
+            FAKE_SQL=sql_with_keys(24),
+            LITELLM_BACKUP_KEEP_LOCAL="1",
+            LITELLM_BACKUP_KEEP_REMOTE="1",
+        )
+        assert result.returncode != 0
+        assert "24" in result.stderr and "50" in result.stderr
+        suspect = [p for p in host.local.glob("*.dump") if p.name not in good]
+        assert [p.read_text() for p in suspect] == ["PGDMP new"]
+        assert set(good) < set(dumps(host.local))
+        assert dumps(host.remote) == good_remote
+        assert host.prom.read_text() == "previous\n"
+    assert not [c for c in host.calls() if c.startswith(("rsync", "ssh"))]
+
+
+def test_key_count_of_half_the_last_good_dump_is_accepted(host):
+    host.seed(1)
+    (host.local / ".last-good-keys").write_text("50\n")
+    result = host.run(BACKUP, FAKE_SQL=sql_with_keys(25))
+    assert result.returncode == 0, result.stderr
+    assert (host.local / ".last-good-keys").read_text() == "25\n"
 
 
 @pytest.mark.parametrize("step", ["rsync", "ssh"])
@@ -351,6 +402,17 @@ def test_failed_production_restore_keeps_live_database_and_restarts_proxy(host, 
     dropped = [c.split()[-1] for c in calls if "dropdb" in c]
     assert dropped and "litellm" not in dropped
     assert f"docker start {PROXY}" in calls
+
+
+@pytest.mark.parametrize("name", ["SIGINT", "SIGTERM"])
+def test_second_interrupt_during_cleanup_still_restarts_the_proxy(host, name):
+    # First signal while restoring, second while cleanup drops the unfinished database.
+    result = host.run(
+        RESTORE, "--into-production", host.dump, FAKE_SIGNAL=f"{name}:pg_restore,dropdb"
+    )
+    assert result.returncode != 0
+    assert [c for c in host.calls() if "dropdb" in c]
+    assert host.calls()[-1] == f"docker start {PROXY}"
 
 
 def test_production_restore_does_nothing_when_the_proxy_will_not_stop(host):

@@ -4,10 +4,10 @@ The LiteLLM Postgres database on Prod holds every issued key (hashed), its model
 grants, its `max_parallel_requests` cap and the spend logs. If it is lost, every
 consumer needs a new key.
 
-> **Not installed yet.** The scripts and the alert rule are in the repo. Items
-> marked **[open]** depend on the host tasks (1.x, 3.1 and 4.x) in
-> `openspec/changes/backup-litellm-postgres/tasks.md`. Until those are done, no
-> backup is taken, and `LiteLLMBackupStale` fires as soon as the rule is loaded.
+> **Not installed yet.** Items marked **[open]** depend on tasks in
+> `openspec/changes/backup-litellm-postgres/tasks.md` (1.x, 3.x and 4.x). Until
+> those are done, no backup is taken. The alert rule (3.2) comes last: it also
+> fires when no backup has ever run.
 
 Dumps hold hashed keys and spend logs. Keep them in the 0700 directories the
 script makes, and never commit them or attach them to a ticket.
@@ -22,11 +22,16 @@ script makes, and never commit them or attach them to a ticket.
 | Copies on Prod | `LITELLM_BACKUP_DIR`, newest 14 — path **[open]** |
 | Copies on the second host | `LITELLM_BACKUP_REMOTE_DIR`, newest 30 — host and path **[open: 1.2]** |
 | Freshness metric | `litellm_backup.prom` in `LITELLM_BACKUP_REMOTE_METRICS_DIR` on PEA — **[open: 1.3, 3.1]** |
-| Alert | `LiteLLMBackupStale` to Slack `#hardware-alerts` |
+| Alert | `LiteLLMBackupStale` to Slack `#hardware-alerts` — **[open: 3.2]** |
 
 Files are named `litellm-<UTC time>.dump` (`pg_dump` custom format). The script
 reads each new dump back and counts its keys before it keeps it. A dump that is
 empty, unreadable or without keys is thrown away, and nothing older is pruned.
+
+If the key count is below half of the last good dump's, the run also fails: the
+new dump is kept on Prod as `litellm-<UTC time>.suspect.dump`, nothing is pruned
+or copied, and the metric is not updated. Every later run fails the same way until
+the keys are back or the drop is accepted. A slow decline does not trip this.
 
 The script writes dumps and the metric to one `LITELLM_BACKUP_REMOTE_HOST`. The
 metric must reach PEA, where node-exporter runs. If task 1.2 picks the NAS for
@@ -128,7 +133,7 @@ Once the restored database is known to be good, drop the old one:
 empty database, copy the newest dump back from the second host, then follow the
 steps above.
 
-## When `LiteLLMBackupStale` fires
+## When `LiteLLMBackupStale` fires **[open: 3.2]**
 
 It means one of: no full success for 48 hours, a size of 0, or no metric at all.
 
@@ -141,6 +146,10 @@ It means one of: no full success for 48 hours, a size of 0, or no metric at all.
    - `pg_dump failed`: is the Postgres container up? `docker ps`
    - `holds no virtual keys`: the live database may have been recreated empty.
      Check it now; the older dumps are still there. Stop the timer until it is clear.
+   - `virtual keys fell from`: find out why before anything else. If keys were
+     lost, restore from a dump that is not marked `suspect`. If the drop was
+     intended, delete `.last-good-keys` in the dump directory and run the backup
+     again. Suspect dumps are never pruned; delete them by hand afterwards.
    - `second host`: check SSH from Prod as the deploy user, and disk space there.
      The local dump was kept.
    - `freshness metric could not be written`: the metrics directory is missing

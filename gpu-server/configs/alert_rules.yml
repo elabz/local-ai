@@ -395,21 +395,3 @@ groups:
           summary: "Inference latency is high on {{$labels.instance}}"
           description: >-
             Average inference latency is {{ printf "%.2f" $value }}s (threshold: 300s){{ with printf `sum(increase(llamacpp:prompt_tokens_total{job="llama-server",model_type=~"sfw|nsfw",gpu_id="%s"}[5m])) / sum(increase(inference_duration_seconds_count{job="gpu-chat-servers",gpu_id="%s"}[5m]))` $labels.gpu_id $labels.gpu_id | query }}{{ with . | first }}; average prompt processed: {{ . | value | printf "%.0f" }} tokens per request (cached prefix excluded){{ end }}{{ end }}
-
-      # The LiteLLM key database on Prod (change backup-litellm-postgres).
-      # litellm/scripts/backup-postgres.sh writes both series only after a full
-      # success, so one rule covers a failing job, a disabled timer and a job
-      # that never ran. Every branch yields the same empty label set: one alert.
-      # `for` rides out a node-exporter or Prometheus restart.
-      - alert: LiteLLMBackupStale
-        expr: >-
-          time() - max(litellm_backup_last_success_timestamp_seconds) > 48 * 3600
-          or max(litellm_backup_bytes) == 0
-          or absent(litellm_backup_last_success_timestamp_seconds)
-          or absent(litellm_backup_bytes)
-        for: 15m
-        labels:
-          severity: critical
-        annotations:
-          summary: "LiteLLM key database backup is stale, empty or missing"
-          description: "No good backup in the last 48 hours, or the newest one is 0 bytes, or the metric is absent. See docs/litellm-backup-runbook.md."
