@@ -20,7 +20,7 @@ Nothing refreshes pins. `requirements-test.txt` is pinned to what `pea-gpu-1` ra
 
 **D1. Pin to the running digest, read from the host.** `docker inspect --format '{{index .RepoDigests 0}}'` on PEA and Prod for each floating image, not `docker pull` of the tag. Alternative: pin to the newest upstream digest. Rejected: it would be an upgrade of the only image replica and of the key store's Postgres in a change whose purpose is to stop surprises.
 
-**D2. CI check is a small script, not a regex in YAML.** `gpu-server/scripts/check-image-pins.py` parses `docker compose config --format json` output for each stack and requires `@sha256:` on every image not matching `^local-ai-`. A unit test covers pass, fail and the allowlist. Runs in the existing `compose-validate` job, which already renders every stack.
+**D2. CI check is a small script, not a regex in YAML.** `gpu-server/scripts/check-image-pins.py` parses `docker compose config --format json` output for each stack and requires `@sha256:` on every image not matching `^local-ai-[^/]+$` (no slash, so a registry namespace such as `local-ai-x/app` is not taken for a local image). A unit test covers pass, fail and the allowlist. Runs in the existing `compose-validate` job, which already renders every stack.
 
 **D3. Dependabot over Renovate.** Dependabot is built into GitHub, needs no app install, and supports the three ecosystems needed: `docker` (per compose directory), `github-actions`, `pip` (`gpu-server/requirements-test.txt`). Monthly, grouped per directory so a stack's bumps land in one PR. Renovate would allow digest-only updates of a pinned tag more precisely, but the extra app is not worth it for three ecosystems.
 

@@ -12,8 +12,8 @@
 
 ## 3. CI check
 
-- [ ] 3.1 Add `scripts/check-repo-layout.py`: top-level entries vs README table, ignore rules vs `git log --all --name-only`, `--local` mode for untracked directories
-- [ ] 3.2 Unit test with a temporary git repository: orphan directory, dead rule, annotated rule, consistent tree
+- [x] 3.1 Add `scripts/check-repo-layout.py`: top-level entries vs README table, ignore rules vs directories removed in the history of HEAD, `--local` mode for untracked directories
+- [x] 3.2 Unit test with a temporary git repository: orphan directory, dead rule, annotated rule, consistent tree
 - [ ] 3.3 Run it in `compose-validate`; CI green
 
 ## 4. Close out
