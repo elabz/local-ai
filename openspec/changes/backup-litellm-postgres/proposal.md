@@ -6,7 +6,7 @@ The LiteLLM PostgreSQL database on Prod holds every issued virtual key, its mode
 
 ## What Changes
 
-- **Nightly logical backup.** A `pg_dump` of the `litellm` database runs on Prod on a schedule, written locally with a retention window, then copied to a second host (PEA or the NAS the load tests already use) so a Prod disk loss does not take the backups with it.
+- **Nightly logical backup.** A `pg_dump` of the `litellm` database runs on Prod on a schedule, written locally with a retention window, then copied to a second host (PEA) so a Prod disk loss does not take the backups with it.
 - **Restore procedure, tested.** A documented restore into a scratch Postgres container that verifies key count and a sample key's caps against the live database, run once at rollout and again before any Postgres image bump.
 - **Backup freshness is monitored.** The backup job exports its last-success timestamp and size (textfile collector into the existing Prometheus on PEA, via the same path the LiteLLM capacity rules use), with an alert when the newest backup is older than 48 h or empty.
 - **Secrets stay out of the repo.** The dump is taken with the existing `LITELLM_DB_PASSWORD` from the gitignored `litellm/.env`; the off-host copy uses an SSH key that already exists for the deploy runner or a dedicated read-only one.

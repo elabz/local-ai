@@ -5,8 +5,8 @@ grants, its `max_parallel_requests` cap and the spend logs. If it is lost, every
 consumer needs a new key.
 
 > **Not installed yet.** Items marked **[open]** depend on tasks in
-> `openspec/changes/backup-litellm-postgres/tasks.md` (1.x, 3.x and 4.x). Until
-> those are done, no backup is taken. The alert rule (3.2) comes last: it also
+> `openspec/changes/backup-litellm-postgres/tasks.md` (1.x, 3.1 and 4.x). Until
+> those are done, no backup is taken. Do not load the alert rule before then: it also
 > fires when no backup has ever run.
 
 Dumps hold hashed keys and spend logs. Keep them in the 0700 directories the
@@ -20,9 +20,9 @@ script makes, and never commit them or attach them to a ticket.
 | Script | `litellm/scripts/backup-postgres.sh` |
 | Settings | `/etc/litellm-backup.env`, from `litellm/scripts/litellm-backup.env.example` |
 | Copies on Prod | `LITELLM_BACKUP_DIR`, newest 14 — path **[open]** |
-| Copies on the second host | `LITELLM_BACKUP_REMOTE_DIR`, newest 30 — host and path **[open: 1.2]** |
+| Copies on PEA | `LITELLM_BACKUP_REMOTE_DIR` (planned: `/home/boss/backups/litellm`), newest 30 — free space not checked **[open: 1.2]** |
 | Freshness metric | `litellm_backup.prom` in `LITELLM_BACKUP_REMOTE_METRICS_DIR` on PEA — **[open: 1.3, 3.1]** |
-| Alert | `LiteLLMBackupStale` to Slack `#hardware-alerts` — **[open: 3.2]** |
+| Alert | `LiteLLMBackupStale` to Slack `#hardware-alerts` |
 
 Files are named `litellm-<UTC time>.dump` (`pg_dump` custom format). The script
 reads each new dump back and counts its keys before it keeps it. A dump that is
@@ -33,9 +33,8 @@ new dump is kept on Prod as `litellm-<UTC time>.suspect.dump`, nothing is pruned
 or copied, and the metric is not updated. Every later run fails the same way until
 the keys are back or the drop is accepted. A slow decline does not trip this.
 
-The script writes dumps and the metric to one `LITELLM_BACKUP_REMOTE_HOST`. The
-metric must reach PEA, where node-exporter runs. If task 1.2 picks the NAS for
-the dumps, the script needs a separate metrics host first.
+The second host is PEA (192.168.70.144). The dumps and the metric both go there,
+because PEA's node-exporter serves the metric.
 
 No password is needed: the scripts work inside the Postgres container over its
 local socket.
@@ -46,7 +45,7 @@ local socket.
 deploy user must be in the `docker` group.
 
 1. As the deploy user, create an SSH key without a passphrase and add its public
-   half to the second host's user. Connect once by hand to accept the host key;
+   half to the PEA user that receives the dumps. Connect once by hand to accept the host key;
    the script never answers a prompt.
 2. Install the settings and fill in every empty value:
    ```bash
@@ -130,10 +129,10 @@ Once the restored database is known to be good, drop the old one:
 `docker exec "$LITELLM_DB_CONTAINER" dropdb -U litellm litellm_before_<time>`.
 
 **If the volume is lost**: run `docker compose up -d` in `litellm/` to create an
-empty database, copy the newest dump back from the second host, then follow the
+empty database, copy the newest dump back from PEA, then follow the
 steps above.
 
-## When `LiteLLMBackupStale` fires **[open: 3.2]**
+## When `LiteLLMBackupStale` fires
 
 It means one of: no full success for 48 hours, a size of 0, or no metric at all.
 
@@ -150,7 +149,7 @@ It means one of: no full success for 48 hours, a size of 0, or no metric at all.
      lost, restore from a dump that is not marked `suspect`. If the drop was
      intended, delete `.last-good-keys` in the dump directory and run the backup
      again. Suspect dumps are never pruned; delete them by hand afterwards.
-   - `second host`: check SSH from Prod as the deploy user, and disk space there.
+   - `second host`: check SSH from Prod to PEA as the deploy user, and disk space on PEA.
      The local dump was kept.
    - `freshness metric could not be written`: the metrics directory is missing
      or not writable on PEA.

@@ -22,7 +22,7 @@ Database size is small (keys plus spend logs; streamed requests write no spend r
 
 **D2. systemd timer on Prod, daily at 03:30 local, 14 local copies.** systemd gives `journalctl` history and `OnFailure=` hooks for free; cron would need its own logging. Retention by count keeps the directory bounded regardless of dump size.
 
-**D3. Off-host copy by `rsync` over SSH to PEA, into `/home/boss/backups/litellm/`.** PEA is up whenever inference is up, it is a different disk and host, and the SSH path already exists in the opposite direction for deploys. 30 copies retained there. The NAS used by load tests is an alternative if PEA's root disk is tight; decide in task 1.2 by checking free space.
+**D3. Off-host copy by `rsync` over SSH to PEA, into `/home/boss/backups/litellm/`.** PEA is up whenever inference is up, it is a different disk and host, and the SSH path already exists in the opposite direction for deploys. 30 copies retained there. PEA is the owner's decision of 2026-12-25, over the NAS the load tests use. Free space on PEA has not been checked yet (task 1.2).
 
 **D4. Freshness through node-exporter's textfile collector.** The backup script writes `litellm_backup_last_success_timestamp_seconds` and `litellm_backup_bytes` to a `.prom` file. Prod has no node-exporter today; rather than add one, the rsync step writes the file on PEA, where node-exporter already runs with a textfile directory (verify; add the `--collector.textfile.directory` flag if missing). A rule `LiteLLMBackupStale` fires when `time() - timestamp > 48*3600` or bytes is 0. Alternative: push to Alertmanager directly. Rejected: a stale-backup condition is exactly what a metric absent-or-old check catches, and it also covers the case where the script never ran.
 
@@ -36,7 +36,7 @@ Database size is small (keys plus spend logs; streamed requests write no spend r
 - The scratch container has no network instead of a random port; everything goes through `docker exec`.
 - `--into-production` restores into a new database and swaps names in one transaction, so a failed restore leaves the live data as it was. The replaced database is kept until someone drops it.
 - The tests run the scripts with fake commands on `PATH` instead of a `--dry-run` mode, so they check effects, not printed text.
-- The dumps and the metric go to one remote host. If task 1.2 picks the NAS, the metric needs its own host setting.
+- The dumps and the metric go to one remote host, PEA.
 
 ## Risks / Trade-offs
 
@@ -57,4 +57,3 @@ Rollback: disable the timer; nothing else changed.
 ## Open Questions
 
 - Does PEA's node-exporter run with a textfile directory today? Task 1.3 checks.
-- Prod → PEA or Prod → NAS: decided by free space and whether the NAS is reachable from Prod without a new credential.

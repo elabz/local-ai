@@ -1,0 +1,65 @@
+# promtool unit tests for LiteLLMBackupStale (change backup-litellm-postgres).
+#
+# Run (promtool ships inside the Prometheus image):
+#   docker run --rm -v "$PWD/gpu-server:/work" -w /work/tests --entrypoint promtool \
+#     prom/prometheus:latest test rules alert_rules_litellm_backup_test.yml
+#
+# promtool's clock starts at 0, so a timestamp of 0 is a backup taken at the
+# start of the test.
+rule_files:
+  - ../configs/alert_rules.yml
+
+evaluation_interval: 5m
+
+tests:
+  - interval: 5m
+    name: one backup and then none for 48 hours
+    input_series:
+      - series: 'litellm_backup_last_success_timestamp_seconds{job="node-exporter",instance="pea"}'
+        values: '0x700'
+      - series: 'litellm_backup_bytes{job="node-exporter",instance="pea"}'
+        values: '500000x700'
+    alert_rule_test:
+      - eval_time: 48h
+        alertname: LiteLLMBackupStale
+        exp_alerts: []
+      - eval_time: 49h
+        alertname: LiteLLMBackupStale
+        exp_alerts: &stale
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "LiteLLM key database backup is stale, empty or missing"
+              description: "No good backup in the last 48 hours, or the newest one is 0 bytes, or the metric is absent. See docs/litellm-backup-runbook.md."
+
+  - interval: 5m
+    name: a fresh but empty backup
+    input_series:
+      - series: 'litellm_backup_last_success_timestamp_seconds{job="node-exporter",instance="pea"}'
+        values: '0x20'
+      - series: 'litellm_backup_bytes{job="node-exporter",instance="pea"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: LiteLLMBackupStale
+        exp_alerts: *stale
+
+  - interval: 5m
+    name: the metric was never written
+    input_series: []
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: LiteLLMBackupStale
+        exp_alerts: *stale
+
+  - interval: 5m
+    name: a node-exporter restart is not an alert
+    input_series:
+      - series: 'litellm_backup_last_success_timestamp_seconds{job="node-exporter",instance="pea"}'
+        values: '0x5 stale _ 0x20'
+      - series: 'litellm_backup_bytes{job="node-exporter",instance="pea"}'
+        values: '500000x5 stale _ 500000x20'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: LiteLLMBackupStale
+        exp_alerts: []
